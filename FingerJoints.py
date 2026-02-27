@@ -11,6 +11,7 @@
 
 import adsk.core
 import adsk.fusion
+import traceback
 
 from . import commands
 from . import options
@@ -19,6 +20,47 @@ from . import geometry
 
 # Global variable to hold the add-in (created in run(), destroyed in stop())
 addIn = None
+
+# Guard flag: prevents the compute handler from firing while we are
+# creating or updating the custom feature ourselves.
+_computeDisabled = False
+
+# The CustomFeatureDefinition — set in FingerJointAddIn.addToUI().
+_customFeatureDef = None
+
+# Custom event used to advance the timeline marker past the custom feature
+# after onCompute returns.  Inside onCompute, timeline.markerPosition is
+# frozen by Fusion and rollTo calls do not move the display marker for
+# history-edit-triggered computes.  Firing a custom event defers the advance
+# until after Fusion has finished its own post-compute state management.
+ADVANCE_EVENT_ID = 'fpFingerJoints_advanceTimeline'
+_pendingAdvanceIndex = None  # timeline index to roll past after compute
+
+
+class TimelineAdvanceHandler(adsk.core.CustomEventHandler):
+    """Deferred handler that advances the timeline marker past the custom feature."""
+    def __init__(self):
+        super().__init__()
+
+    def notify(self, args):
+        global _pendingAdvanceIndex, _computeDisabled
+        target = _pendingAdvanceIndex
+        _pendingAdvanceIndex = None
+        if target is None or _computeDisabled:
+            return
+        try:
+            design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
+            if design is None:
+                return
+            timeline = design.timeline
+            if timeline.markerPosition <= target:
+                _computeDisabled = True
+                try:
+                    timeline[target].rollTo(rollBefore=False)
+                finally:
+                    _computeDisabled = False
+        except Exception:
+            ui.reportError('TimelineAdvanceHandler failed', True)
 
 
 def createBaseFeature(parentComponent, bRepBody, name):
@@ -38,6 +80,136 @@ def createCutFeature(parentComponent, targetBody, toolBodyFeature):
     cutInput.isNewComponent = False
     cutFeature = parentComponent.features.combineFeatures.add(cutInput)
     return cutFeature
+
+
+def onCompute(eventArgs):
+    """Compute handler: recomputes the finger joint when upstream geometry changes."""
+    try:
+        _onComputeImpl(eventArgs)
+    except Exception:
+        ui.reportError('onCompute failed', True)
+        raise
+
+
+def _onComputeImpl(eventArgs):
+    global _computeDisabled, _pendingAdvanceIndex
+    if _computeDisabled:
+        return
+
+    customFeature = eventArgs.customFeature
+
+    # Save the timeline index we want the marker to end up at after compute.
+    # timeline.markerPosition is frozen by Fusion during onCompute, so we
+    # cannot advance the marker here — instead we fire a custom event that
+    # runs after Fusion finishes its own post-compute state management.
+    savedTimelineObject = commands.currentTimelineObject()
+    targetIndex = savedTimelineObject.index  # = customFeature.timelineObject.index
+
+    # Roll to before the custom feature to read its stored parameters.
+    customFeature.timelineObject.rollTo(rollBefore=True)
+    inputs = options.FingerJointFeatureInput.fromCustomFeature(customFeature)
+    features = list(customFeature.features)  # [base0, cut0, base1, cut1]
+    customFeature.setStartAndEndFeatures(None, None)
+
+    # Roll to after the custom feature so child features are in scope.
+    customFeature.timelineObject.rollTo(rollBefore=False)
+
+    toolBodies = geometry.createToolBodies(inputs)
+
+    if toolBodies != True and toolBodies != False:
+        toolBody0, toolBody1 = toolBodies
+
+        # Update the two base features with new tool bodies.
+        # Must roll to after each base feature before startEdit().
+        base0Feature = adsk.fusion.BaseFeature.cast(features[0])
+        base0Feature.timelineObject.rollTo(rollBefore=False)
+        base0Feature.startEdit()
+        base0Feature.updateBody(base0Feature.bodies.item(0), toolBody0)
+        base0Feature.finishEdit()
+
+        base1Feature = adsk.fusion.BaseFeature.cast(features[2])
+        base1Feature.timelineObject.rollTo(rollBefore=False)
+        base1Feature.startEdit()
+        base1Feature.updateBody(base1Feature.bodies.item(0), toolBody1)
+        base1Feature.finishEdit()
+
+    # Re-wrap the child features inside the custom feature.
+    customFeature.timelineObject.rollTo(rollBefore=True)
+    customFeature.setStartAndEndFeatures(features[0], features[-1])
+    customFeature.timelineObject.rollTo(rollBefore=False)
+
+    # Schedule a deferred advance of the timeline marker past this feature.
+    # This handles history-edit-triggered computes where Fusion leaves the
+    # marker before the custom feature after onCompute returns.
+    _pendingAdvanceIndex = targetIndex
+    adsk.core.Application.get().fireCustomEvent(ADVANCE_EVENT_ID, '')
+
+
+def updateCustomFeature(inputs, customFeature, toolBody0, toolBody1):
+    """Update an existing custom feature's stored params and child features.
+
+    Assumes _computeDisabled is already True when called.
+    """
+    # Roll to before the custom feature to update stored params.
+    customFeature.timelineObject.rollTo(rollBefore=True)
+
+    # Update custom parameters (numeric expressions).
+    for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
+        param = customFeature.parameters.itemById(name)
+        if param is not None:
+            param.expression = getattr(inputs, name).expression
+
+    numFingersParam = customFeature.parameters.itemById('fixedNumFingers')
+    if numFingersParam is not None:
+        numFingersParam.expression = str(inputs.fixedNumFingers)
+
+    # Update named values (enums and bools).
+    customFeature.customNamedValues.addOrSetValue('dynamicSizeType', inputs.dynamicSizeType)
+    customFeature.customNamedValues.addOrSetValue('placementType', inputs.placementType)
+    customFeature.customNamedValues.addOrSetValue('isNumberOfFingersFixed', str(inputs.isNumberOfFingersFixed))
+
+    # Replace all dependencies.
+    customFeature.dependencies.deleteAll()
+    if inputs.body0 is not None:
+        customFeature.dependencies.add('body0', inputs.body0)
+        customFeature.customNamedValues.addOrSetValue('body0Token', inputs.body0.entityToken)
+        if inputs.body0.faces.count > 0:
+            customFeature.dependencies.add('body0Face', inputs.body0.faces.item(0))
+    if inputs.body1 is not None:
+        customFeature.dependencies.add('body1', inputs.body1)
+        customFeature.customNamedValues.addOrSetValue('body1Token', inputs.body1.entityToken)
+        if inputs.body1.faces.count > 0:
+            customFeature.dependencies.add('body1Face', inputs.body1.faces.item(0))
+    if inputs.direction is not None:
+        customFeature.dependencies.add('direction', inputs.direction)
+        customFeature.customNamedValues.addOrSetValue('directionToken', inputs.direction.entityToken)
+
+    # Roll before to capture the current child features and unwrap.
+    customFeature.timelineObject.rollTo(rollBefore=True)
+    features = list(customFeature.features)
+    customFeature.setStartAndEndFeatures(None, None)
+
+    # Roll after so child features are in scope for editing.
+    customFeature.timelineObject.rollTo(rollBefore=False)
+
+    # Update the two base features with new tool bodies.
+    # Must roll to after each base feature before startEdit().
+    base0Feature = adsk.fusion.BaseFeature.cast(features[0])
+    base0Feature.timelineObject.rollTo(rollBefore=False)
+    base0Feature.startEdit()
+    base0Feature.updateBody(base0Feature.bodies.item(0), toolBody0)
+    base0Feature.finishEdit()
+
+    base1Feature = adsk.fusion.BaseFeature.cast(features[2])
+    base1Feature.timelineObject.rollTo(rollBefore=False)
+    base1Feature.startEdit()
+    base1Feature.updateBody(base1Feature.bodies.item(0), toolBody1)
+    base1Feature.finishEdit()
+
+    # Re-wrap child features inside the custom feature.
+    customFeature.timelineObject.rollTo(rollBefore=True)
+    customFeature.setStartAndEndFeatures(features[0], features[-1])
+    customFeature.timelineObject.rollTo(rollBefore=False)
 
 
 class CreateFingerJointCommand(commands.RunningCommandBase):
@@ -84,25 +256,143 @@ class CreateFingerJointCommand(commands.RunningCommandBase):
             return True
 
     def createCustomFeature(self, inputs, toolBody0, toolBody1):
+        global _computeDisabled
         app = adsk.core.Application.get()
         activeComponent = app.activeProduct.activeComponent
-        design = activeComponent.parentDesign
+        design = adsk.fusion.Design.cast(app.activeProduct)
 
-        # Temporarily switch to parametric design
+        # Temporarily switch to parametric design.
         previousDesignType = design.designType
         design.designType = adsk.fusion.DesignTypes.ParametricDesignType
 
-        # We will later group all created features into a custom feature.
-        # For that reason, we have to remember the first and last feature that is part of this group.
-        tool0Feature = createBaseFeature(activeComponent, toolBody0, "tool0")
-        createCutFeature(activeComponent, inputs.body0, tool0Feature)
-        tool1Feature = createBaseFeature(activeComponent, toolBody1, "tool1")
-        createCutFeature(activeComponent, inputs.body1, tool1Feature)
+        _computeDisabled = True
+        try:
+            customFeatures = activeComponent.features.customFeatures
+            customFeatureInput = customFeatures.createInput(_customFeatureDef)
 
-        design.designType = previousDesignType
+            # Add parameters and dependencies to the input.
+            namedValues = inputs.toCustomFeatureParams(customFeatureInput, design.unitsManager)
+
+            # Create the custom feature shell.
+            customFeature = customFeatures.add(customFeatureInput)
+
+            # Set named values (enums, bools, entity tokens) on the feature.
+            for name, value in namedValues.items():
+                customFeature.customNamedValues.addOrSetValue(name, value)
+
+            # Create the 4 child features.
+            tool0Feature = createBaseFeature(activeComponent, toolBody0, "tool0")
+            createCutFeature(activeComponent, inputs.body0, tool0Feature)
+            tool1Feature = createBaseFeature(activeComponent, toolBody1, "tool1")
+            cut1Feature = createCutFeature(activeComponent, inputs.body1, tool1Feature)
+
+            # Wrap the child features inside the custom feature.
+            customFeature.timelineObject.rollTo(rollBefore=True)
+            customFeature.setStartAndEndFeatures(tool0Feature, cut1Feature)
+            customFeature.timelineObject.rollTo(rollBefore=False)
+        finally:
+            _computeDisabled = False
+            design.designType = previousDesignType
 
     def onDestroy(self, args: adsk.core.CommandEventArgs):
         super(CreateFingerJointCommand, self).onDestroy(args)
+        if args.terminationReason == adsk.core.CommandTerminationReason.CompletedTerminationReason:
+            self.last_used_inputs.writeDefaults()
+
+
+class EditFingerJointCommand(commands.RunningCommandBase):
+    def __init__(self, args: adsk.core.CommandCreatedEventArgs):
+        super(EditFingerJointCommand, self).__init__(args)
+        app = adsk.core.Application.get()
+        self.customFeature = adsk.fusion.CustomFeature.cast(
+            app.userInterface.activeSelections[0].entity)
+        self._savedTimelineObject = None
+
+        # Read non-entity params now to populate UI defaults.
+        # Entity deps (body0/body1/direction) may be None here if the
+        # timeline isn't rolled yet — they're populated in onActivate.
+        featureInputs = options.FingerJointFeatureInput.fromCustomFeature(self.customFeature)
+        self.ui = ui.FingerJointUI(args.command.commandInputs, featureInputs)
+        self.last_used_inputs = featureInputs
+
+    def onCreate(self, args: adsk.core.CommandCreatedEventArgs):
+        super(EditFingerJointCommand, self).onCreate(args)
+        cmd = adsk.core.Command.cast(args.command)
+        self._activateHandler = commands.makeForwardingHandler(
+            adsk.core.CommandEventHandler, self.onActivate)
+        cmd.activate.add(self._activateHandler)
+
+    def onActivate(self, args: adsk.core.CommandEventArgs):
+        cmd = args.command
+        self._savedTimelineObject = commands.currentTimelineObject()
+        self.customFeature.timelineObject.rollTo(rollBefore=True)
+        cmd.beginStep()
+
+        # Re-read all params now that the timeline is positioned before the
+        # feature — entity dependencies should be accessible.
+        featureInputs = options.FingerJointFeatureInput.fromCustomFeature(self.customFeature)
+        self.last_used_inputs = featureInputs
+
+        # Populate the selection inputs.
+        self.ui.setSelections(featureInputs.body0, featureInputs.body1, featureInputs.direction)
+
+        cmd.doExecutePreview()
+
+    def onInputChanged(self, args: adsk.core.InputChangedEventArgs):
+        self.ui.updateVisibility()
+        self.ui.focusNextSelectionInput()
+
+    def onValidate(self, args: adsk.core.ValidateInputsEventArgs):
+        args.areInputsValid = self.ui.areInputsValid()
+
+    def onExecutePreview(self, args: adsk.core.CommandEventArgs):
+        global _computeDisabled
+        inputs = self.ui.createInputs()
+        if inputs.body0 is None or inputs.body1 is None or inputs.direction is None:
+            return
+
+        toolBodies = geometry.createToolBodies(inputs)
+        if toolBodies == True:
+            args.isValidResult = True
+        elif toolBodies != False:
+            toolBody0, toolBody1 = toolBodies
+            _computeDisabled = True
+            try:
+                updateCustomFeature(inputs, self.customFeature, toolBody0, toolBody1)
+            finally:
+                _computeDisabled = False
+            args.isValidResult = True
+
+    def onExecute(self, args: adsk.core.CommandEventArgs):
+        global _computeDisabled
+        inputs = self.ui.createInputs()
+        self.last_used_inputs = inputs
+
+        toolBodies = geometry.createToolBodies(inputs)
+        if toolBodies == True:
+            pass  # Bodies no longer overlap — nothing to update.
+        elif toolBodies != False:
+            toolBody0, toolBody1 = toolBodies
+            _computeDisabled = True
+            try:
+                updateCustomFeature(inputs, self.customFeature, toolBody0, toolBody1)
+            finally:
+                _computeDisabled = False
+        else:
+            args.executeFailed = True
+            args.executeFailedMessage = 'Finger joints could not be updated.'
+
+        # Restore the timeline position.
+        if self._savedTimelineObject is not None:
+            self._savedTimelineObject.rollTo(False)
+            self._savedTimelineObject = None
+
+    def onDestroy(self, args: adsk.core.CommandEventArgs):
+        super(EditFingerJointCommand, self).onDestroy(args)
+        # Restore the timeline if interrupted (e.g., user cancelled).
+        if self._savedTimelineObject is not None:
+            self._savedTimelineObject.rollTo(False)
+            self._savedTimelineObject = None
         if args.terminationReason == adsk.core.CommandTerminationReason.CompletedTerminationReason:
             self.last_used_inputs.writeDefaults()
 
@@ -115,6 +405,28 @@ class FingerJointAddIn(commands.AddIn):
     EDIT_TOOLTIP='Edit finger joint'
     PANEL_NAME='SolidModifyPanel'
     RUNNING_CREATE_COMMAND_CLASS = CreateFingerJointCommand
+    RUNNING_EDIT_COMMAND_CLASS = EditFingerJointCommand
+
+    def __init__(self):
+        super(FingerJointAddIn, self).__init__()
+        self._computeHandler = commands.makeForwardingHandler(
+            adsk.fusion.CustomFeatureEventHandler, onCompute)
+        self._advanceHandler = TimelineAdvanceHandler()
+
+    def addToUI(self):
+        super(FingerJointAddIn, self).addToUI()
+        global _customFeatureDef
+        _customFeatureDef = adsk.fusion.CustomFeatureDefinition.create(
+            self._getCreateButtonID(), self.FEATURE_NAME, self.RESOURCE_FOLDER)
+        _customFeatureDef.editCommandId = self._getEditButtonID()
+        _customFeatureDef.customFeatureCompute.add(self._computeHandler)
+        app = adsk.core.Application.get()
+        self._advanceEvent = app.registerCustomEvent(ADVANCE_EVENT_ID)
+        self._advanceEvent.add(self._advanceHandler)
+
+    def removeFromUI(self):
+        super(FingerJointAddIn, self).removeFromUI()
+        adsk.core.Application.get().unregisterCustomEvent(ADVANCE_EVENT_ID)
 
 
 def run(context):

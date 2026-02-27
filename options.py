@@ -2,6 +2,7 @@ import json
 import os
 
 import adsk.core
+import adsk.fusion
 
 from . import ui
 
@@ -114,4 +115,93 @@ class FingerJointFeatureInput(object):
         self.gap = expressionOrDefault(defaultData.get('gap'), self.gap)
         self.gapToPart = expressionOrDefault(defaultData.get('gapToPart'), self.gapToPart)
         self.isPreviewEnabled = defaultData.get('isPreviewEnabled', self.isPreviewEnabled)
+
+    def toCustomFeatureParams(self, customFeatureInput, unitsManager):
+        """Add parameters and dependencies to customFeatureInput.
+
+        Returns a dict of named values to be set on the feature after customFeatures.add().
+        """
+        lengthUnits = unitsManager.defaultLengthUnits
+
+        # Add length parameters.
+        for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
+            expr = getattr(self, name).expression
+            customFeatureInput.addCustomParameter(
+                name, name,
+                adsk.core.ValueInput.createByString(expr), lengthUnits)
+
+        # Add integer parameter (unitless).
+        customFeatureInput.addCustomParameter(
+            'fixedNumFingers', 'Number of Fingers',
+            adsk.core.ValueInput.createByReal(float(self.fixedNumFingers)), '')
+
+        # Add entity dependencies.
+        if self.body0 is not None:
+            customFeatureInput.addDependency('body0', self.body0)
+            # Add a face dependency so Fusion fires compute when the body's
+            # geometry changes (e.g. upstream extrude height is edited).
+            if self.body0.faces.count > 0:
+                customFeatureInput.addDependency('body0Face', self.body0.faces.item(0))
+        if self.body1 is not None:
+            customFeatureInput.addDependency('body1', self.body1)
+            if self.body1.faces.count > 0:
+                customFeatureInput.addDependency('body1Face', self.body1.faces.item(0))
+        if self.direction is not None:
+            customFeatureInput.addDependency('direction', self.direction)
+
+        # Build named values to set after add() (enums, bools, and entity tokens).
+        namedValues = {
+            'dynamicSizeType': self.dynamicSizeType,
+            'placementType': self.placementType,
+            'isNumberOfFingersFixed': str(self.isNumberOfFingersFixed),
+        }
+        if self.body0 is not None:
+            namedValues['body0Token'] = self.body0.entityToken
+        if self.body1 is not None:
+            namedValues['body1Token'] = self.body1.entityToken
+        if self.direction is not None:
+            namedValues['directionToken'] = self.direction.entityToken
+
+        return namedValues
+
+    @classmethod
+    def fromCustomFeature(cls, feature):
+        """Create a FingerJointFeatureInput from a stored custom feature."""
+        inputs = cls()  # Sets defaults including reading from defaults file.
+        inputs.isPreviewEnabled = False
+
+        # Read entity dependencies.
+        for dep_name in ['body0', 'body1', 'direction']:
+            dep = feature.dependencies.itemById(dep_name)
+            if dep is not None:
+                setattr(inputs, dep_name, dep.entity)
+
+        # Read custom parameters (numeric).
+        for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
+            param = feature.parameters.itemById(name)
+            if param is not None:
+                setattr(inputs, name, FusionExpression(param.expression))
+
+        param = feature.parameters.itemById('fixedNumFingers')
+        if param is not None:
+            inputs.fixedNumFingers = int(round(param.value))
+
+        # Read named values (enums and bools).
+        def namedValue(name):
+            try:
+                return feature.customNamedValues.value(name)
+            except Exception:
+                return None
+
+        dynamicSizeType = namedValue('dynamicSizeType')
+        if dynamicSizeType is not None:
+            inputs.dynamicSizeType = dynamicSizeType
+        placementType = namedValue('placementType')
+        if placementType is not None:
+            inputs.placementType = placementType
+        isFixed = namedValue('isNumberOfFingersFixed')
+        if isFixed is not None:
+            inputs.isNumberOfFingersFixed = isFixed == 'True'
+
+        return inputs
 
