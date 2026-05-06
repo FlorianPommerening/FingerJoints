@@ -195,16 +195,35 @@ class FingerJointFeatureInput(object):
         inputs.isPreviewEnabled = False
 
         # Read entity dependencies.
-        for dep_name in ['body0', 'body1', 'direction']:
-            dep = feature.dependencies.itemById(dep_name)
-            if dep is not None:
-                setattr(inputs, dep_name, dep.entity)
+        body0Dep = feature.dependencies.itemById('body0')
+        if body0Dep is not None:
+            inputs.body0 = body0Dep.entity
+        body1Dep = feature.dependencies.itemById('body1')
+        if body1Dep is not None:
+            inputs.body1 = body1Dep.entity
+        directionDep = feature.dependencies.itemById('direction')
+        if directionDep is not None:
+            inputs.direction = directionDep.entity
 
         # Read custom parameters (numeric).
-        for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
-            param = feature.parameters.itemById(name)
-            if param is not None:
-                setattr(inputs, name, FusionExpression(param.expression, inputs.unitsManager))
+        fixedFingerSizeParam = feature.parameters.itemById('fixedFingerSize')
+        if fixedFingerSizeParam is not None:
+            inputs.fixedFingerSize = FusionExpression(fixedFingerSizeParam.expression, inputs.unitsManager)
+        fixedNotchSizeParam = feature.parameters.itemById('fixedNotchSize')
+        if fixedNotchSizeParam is not None:
+            inputs.fixedNotchSize = FusionExpression(fixedNotchSizeParam.expression, inputs.unitsManager)
+        minFingerSizeParam = feature.parameters.itemById('minFingerSize')
+        if minFingerSizeParam is not None:
+            inputs.minFingerSize = FusionExpression(minFingerSizeParam.expression, inputs.unitsManager)
+        minNotchSizeParam = feature.parameters.itemById('minNotchSize')
+        if minNotchSizeParam is not None:
+            inputs.minNotchSize = FusionExpression(minNotchSizeParam.expression, inputs.unitsManager)
+        gapParam = feature.parameters.itemById('gap')
+        if gapParam is not None:
+            inputs.gap = FusionExpression(gapParam.expression, inputs.unitsManager)
+        gapToPartParam = feature.parameters.itemById('gapToPart')
+        if gapToPartParam is not None:
+            inputs.gapToPart = FusionExpression(gapToPartParam.expression, inputs.unitsManager)
 
         param = feature.parameters.itemById('fixedNumFingers')
         if param is not None:
