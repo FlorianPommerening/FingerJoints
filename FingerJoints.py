@@ -25,8 +25,7 @@ addIn = None
 # creating or updating the custom feature ourselves.
 _computeDisabled = False
 
-# The CustomFeatureDefinition — set in FingerJointAddIn.addToUI().
-_customFeatureDef = None
+# The create command receives the custom feature definition from the add-in.
 
 # Custom event used to advance the timeline marker past the custom feature
 # after onCompute returns.  Inside onCompute, timeline.markerPosition is
@@ -219,6 +218,8 @@ def updateCustomFeature(inputs, customFeature, toolBody0, toolBody1):
 
 
 class CreateFingerJointCommand(commands.RunningCommandBase):
+    CUSTOM_FEATURE_DEF = None
+
     def __init__(self, args: adsk.core.CommandCreatedEventArgs):
         super(CreateFingerJointCommand, self).__init__(args)
         defaults = options.FingerJointFeatureInput()
@@ -274,7 +275,9 @@ class CreateFingerJointCommand(commands.RunningCommandBase):
         _computeDisabled = True
         try:
             customFeatures = activeComponent.features.customFeatures
-            customFeatureInput = customFeatures.createInput(_customFeatureDef)
+            if self.CUSTOM_FEATURE_DEF is None:
+                raise RuntimeError('Custom feature definition is not initialized.')
+            customFeatureInput = customFeatures.createInput(self.CUSTOM_FEATURE_DEF)
 
             # Collect and apply values in the required two phases.
             storedValues = inputs.toCustomFeatureStoredValues(design.unitsManager)
@@ -421,17 +424,18 @@ class FingerJointAddIn(commands.AddIn):
 
     def addToUI(self):
         super(FingerJointAddIn, self).addToUI()
-        global _customFeatureDef
-        _customFeatureDef = adsk.fusion.CustomFeatureDefinition.create(
+        self._customFeatureDef = adsk.fusion.CustomFeatureDefinition.create(
             self._getCreateButtonID(), self.FEATURE_NAME, self.RESOURCE_FOLDER)
-        _customFeatureDef.editCommandId = self._getEditButtonID()
-        _customFeatureDef.customFeatureCompute.add(self._computeHandler)
+        self._customFeatureDef.editCommandId = self._getEditButtonID()
+        self._customFeatureDef.customFeatureCompute.add(self._computeHandler)
+        CreateFingerJointCommand.CUSTOM_FEATURE_DEF = self._customFeatureDef
         app = adsk.core.Application.get()
         self._advanceEvent = app.registerCustomEvent(ADVANCE_EVENT_ID)
         self._advanceEvent.add(self._advanceHandler)
 
     def removeFromUI(self):
         super(FingerJointAddIn, self).removeFromUI()
+        CreateFingerJointCommand.CUSTOM_FEATURE_DEF = None
         adsk.core.Application.get().unregisterCustomEvent(ADVANCE_EVENT_ID)
 
 
