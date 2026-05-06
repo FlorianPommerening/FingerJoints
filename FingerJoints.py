@@ -324,13 +324,6 @@ class EditFingerJointCommand(commands.RunningCommandBase):
         self.ui = ui.FingerJointUI(args.command.commandInputs, featureInputs)
         self.last_used_inputs = featureInputs
 
-    def onCreate(self, args: adsk.core.CommandCreatedEventArgs):
-        super(EditFingerJointCommand, self).onCreate(args)
-        cmd = adsk.core.Command.cast(args.command)
-        self._activateHandler = commands.makeForwardingHandler(
-            adsk.core.CommandEventHandler, self.onActivate)
-        cmd.activate.add(self._activateHandler)
-
     def onActivate(self, args: adsk.core.CommandEventArgs):
         cmd = args.command
         self._savedTimelineObject = currentTimelineObject()

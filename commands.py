@@ -59,6 +59,10 @@ class RunningCommandBase(object):
             adsk.core.CommandEventHandler, self.onDestroy)
         cmd.destroy.add(self._destroyHandler)
 
+        self._activateHandler = makeForwardingHandler(
+            adsk.core.CommandEventHandler, self.onActivate)
+        cmd.activate.add(self._activateHandler)
+
     def onCreated(self, args):
         pass
 
@@ -75,6 +79,9 @@ class RunningCommandBase(object):
         pass
 
     def onExecutePreview(self, args):
+        pass
+
+    def onActivate(self, args):
         pass
 
     def onDestroy(self, args):
