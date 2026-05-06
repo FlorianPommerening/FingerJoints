@@ -349,7 +349,8 @@ class EditFingerJointCommand(commands.RunningCommandBase):
         featureInputs = options.FingerJointFeatureInput.fromCustomFeature(self.customFeature)
         self.last_used_inputs = featureInputs
 
-        # Populate the selection inputs.
+        # Populate selection inputs in activate, not in __init__:
+        # dependencies are only reliably available after rolling before feature.
         self.ui.setSelections(featureInputs.body0, featureInputs.body1, featureInputs.direction)
 
         cmd.doExecutePreview()
