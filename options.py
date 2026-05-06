@@ -166,12 +166,12 @@ class FingerJointFeatureInput(object):
         dependencies = {}
         if self.body0 is not None:
             dependencies['body0'] = self.body0
-            if self.body0.faces.count > 0:
-                dependencies['body0Face'] = self.body0.faces.item(0)
+            for i in range(self.body0.faces.count):
+                dependencies['body0Face{}'.format(i)] = self.body0.faces.item(i)
         if self.body1 is not None:
             dependencies['body1'] = self.body1
-            if self.body1.faces.count > 0:
-                dependencies['body1Face'] = self.body1.faces.item(0)
+            for i in range(self.body1.faces.count):
+                dependencies['body1Face{}'.format(i)] = self.body1.faces.item(i)
         if self.direction is not None:
             dependencies['direction'] = self.direction
 
