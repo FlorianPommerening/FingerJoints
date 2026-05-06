@@ -173,7 +173,14 @@ class FingerJointUI(object):
                 self._inputErrorMessage.text = ''
 
     def setSelections(self, body0, body1, direction):
-        """Pre-populate selection inputs for edit mode."""
+        """Pre-populate selection inputs for edit mode.
+
+        This can safely be called multiple times.
+        """
+        self._inputBody0.clearSelection()
+        self._inputBody1.clearSelection()
+        self._inputDirection.clearSelection()
+
         if body0 is not None:
             self._inputBody0.addSelection(body0)
         if body1 is not None:
