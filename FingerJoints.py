@@ -159,10 +159,24 @@ def updateCustomFeature(inputs, customFeature, toolBody0, toolBody1):
     customFeature.timelineObject.rollTo(rollBefore=True)
 
     # Update custom parameters (numeric expressions).
-    for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
-        param = customFeature.parameters.itemById(name)
-        if param is not None:
-            param.expression = getattr(inputs, name).expression
+    fixedFingerSizeParam = customFeature.parameters.itemById('fixedFingerSize')
+    if fixedFingerSizeParam is not None:
+        fixedFingerSizeParam.expression = inputs.fixedFingerSize.expression
+    fixedNotchSizeParam = customFeature.parameters.itemById('fixedNotchSize')
+    if fixedNotchSizeParam is not None:
+        fixedNotchSizeParam.expression = inputs.fixedNotchSize.expression
+    minFingerSizeParam = customFeature.parameters.itemById('minFingerSize')
+    if minFingerSizeParam is not None:
+        minFingerSizeParam.expression = inputs.minFingerSize.expression
+    minNotchSizeParam = customFeature.parameters.itemById('minNotchSize')
+    if minNotchSizeParam is not None:
+        minNotchSizeParam.expression = inputs.minNotchSize.expression
+    gapParam = customFeature.parameters.itemById('gap')
+    if gapParam is not None:
+        gapParam.expression = inputs.gap.expression
+    gapToPartParam = customFeature.parameters.itemById('gapToPart')
+    if gapToPartParam is not None:
+        gapToPartParam.expression = inputs.gapToPart.expression
 
     numFingersParam = customFeature.parameters.itemById('fixedNumFingers')
     if numFingersParam is not None:
