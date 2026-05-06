@@ -3,12 +3,6 @@ import adsk.fusion
 
 from . import ui
 
-
-def currentTimelineObject():
-    design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
-    timeline = design.timeline
-    return timeline[timeline.markerPosition - 1]
-
 # Keep track of all currently running commands in a global set, so their
 # callback handlers are not GC'd.
 running_commands = set()

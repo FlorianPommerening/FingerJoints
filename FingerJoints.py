@@ -37,6 +37,12 @@ ADVANCE_EVENT_ID = 'fpFingerJoints_advanceTimeline'
 _pendingAdvanceIndex = None  # timeline index to roll past after compute
 
 
+def currentTimelineObject():
+    design = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
+    timeline = design.timeline
+    return timeline[timeline.markerPosition - 1]
+
+
 class TimelineAdvanceHandler(adsk.core.CustomEventHandler):
     """Deferred handler that advances the timeline marker past the custom feature."""
     def __init__(self):
@@ -102,7 +108,7 @@ def _onComputeImpl(eventArgs):
     # timeline.markerPosition is frozen by Fusion during onCompute, so we
     # cannot advance the marker here — instead we fire a custom event that
     # runs after Fusion finishes its own post-compute state management.
-    savedTimelineObject = commands.currentTimelineObject()
+    savedTimelineObject = currentTimelineObject()
     targetIndex = savedTimelineObject.index  # = customFeature.timelineObject.index
 
     # Roll to before the custom feature to read its stored parameters.
@@ -324,7 +330,7 @@ class EditFingerJointCommand(commands.RunningCommandBase):
 
     def onActivate(self, args: adsk.core.CommandEventArgs):
         cmd = args.command
-        self._savedTimelineObject = commands.currentTimelineObject()
+        self._savedTimelineObject = currentTimelineObject()
         self.customFeature.timelineObject.rollTo(rollBefore=True)
         cmd.beginStep()
 
