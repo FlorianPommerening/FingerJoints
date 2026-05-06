@@ -347,40 +347,37 @@ class EditFingerJointCommand(commands.RunningCommandBase):
     def onValidate(self, args: adsk.core.ValidateInputsEventArgs):
         args.areInputsValid = self.ui.areInputsValid()
 
-    def onExecutePreview(self, args: adsk.core.CommandEventArgs):
+    def _applyInputsToFeature(self, inputs):
         global _computeDisabled
-        inputs = self.ui.createInputs()
         if inputs.body0 is None or inputs.body1 is None or inputs.direction is None:
-            return
+            return None
 
         toolBodies = geometry.createToolBodies(inputs)
         if toolBodies == True:
-            args.isValidResult = True
-        elif toolBodies != False:
+            # Bodies no longer overlap — nothing to update.
+            return True
+        elif toolBodies == False:
+            return False
+        else:
             toolBody0, toolBody1 = toolBodies
             _computeDisabled = True
             try:
                 updateCustomFeature(inputs, self.customFeature, toolBody0, toolBody1)
             finally:
                 _computeDisabled = False
+            return True
+
+    def onExecutePreview(self, args: adsk.core.CommandEventArgs):
+        success = self._applyInputsToFeature(self.ui.createInputs())
+        if success:
             args.isValidResult = True
 
     def onExecute(self, args: adsk.core.CommandEventArgs):
-        global _computeDisabled
         inputs = self.ui.createInputs()
         self.last_used_inputs = inputs
 
-        toolBodies = geometry.createToolBodies(inputs)
-        if toolBodies == True:
-            pass  # Bodies no longer overlap — nothing to update.
-        elif toolBodies != False:
-            toolBody0, toolBody1 = toolBodies
-            _computeDisabled = True
-            try:
-                updateCustomFeature(inputs, self.customFeature, toolBody0, toolBody1)
-            finally:
-                _computeDisabled = False
-        else:
+        success = self._applyInputsToFeature(inputs)
+        if success is False:
             args.executeFailed = True
             args.executeFailedMessage = 'Finger joints could not be updated.'
 
