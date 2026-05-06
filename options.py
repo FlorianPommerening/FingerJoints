@@ -20,8 +20,9 @@ class PlacementType:
     SAME_NUMBER_START_NOTCH = 'same number of fingers and notches (start with notch)'
 
 class FusionExpression(object):
-    def __init__(self, expression):
+    def __init__(self, expression, unitsManager=None):
         self._expression = expression
+        self._unitsManager = unitsManager
 
     @property
     def expression(self):
@@ -31,14 +32,19 @@ class FusionExpression(object):
     def expression(self, value):
         self._expression = value
 
+    def _getUnitsManager(self):
+        if self._unitsManager is not None:
+            return self._unitsManager
+        return adsk.core.Application.get().activeProduct.unitsManager
+
     @property
     def value(self):
-        unitsManager = adsk.core.Application.get().activeProduct.unitsManager
+        unitsManager = self._getUnitsManager()
         return unitsManager.evaluateExpression(self._expression)
 
     @property
     def isValid(self):
-        unitsManager = adsk.core.Application.get().activeProduct.unitsManager
+        unitsManager = self._getUnitsManager()
         return unitsManager.isValidExpression(self._expression, unitsManager.defaultLengthUnits)
 
 
@@ -51,7 +57,8 @@ class FingerJointFeatureInput(object):
     DEFAULTS_FILENAME = os.path.join(APP_PATH, 'defaults.json')
     DEFAULTS_DATA = {}
 
-    def __init__(self):
+    def __init__(self, unitsManager=None):
+        self.unitsManager = unitsManager or adsk.core.Application.get().activeProduct.unitsManager
         # Entities
         self.body0 = None
         self.body1 = None
@@ -61,13 +68,13 @@ class FingerJointFeatureInput(object):
         self.placementType = PlacementType.FINGERS_OUTSIDE
         # Values
         self.isNumberOfFingersFixed = False
-        self.fixedFingerSize = FusionExpression("20 mm")
-        self.fixedNotchSize = FusionExpression("20 mm")
-        self.minFingerSize = FusionExpression("20 mm")
-        self.minNotchSize = FusionExpression("20 mm")
+        self.fixedFingerSize = FusionExpression("20 mm", self.unitsManager)
+        self.fixedNotchSize = FusionExpression("20 mm", self.unitsManager)
+        self.minFingerSize = FusionExpression("20 mm", self.unitsManager)
+        self.minNotchSize = FusionExpression("20 mm", self.unitsManager)
         self.fixedNumFingers = 3
-        self.gap = FusionExpression("0 mm")
-        self.gapToPart = FusionExpression("0 mm")
+        self.gap = FusionExpression("0 mm", self.unitsManager)
+        self.gapToPart = FusionExpression("0 mm", self.unitsManager)
         self.isPreviewEnabled = True
         self.readDefaults()
 
@@ -90,7 +97,7 @@ class FingerJointFeatureInput(object):
     
     def readDefaults(self):
         def expressionOrDefault(value, default):
-            expression = FusionExpression(value)
+            expression = FusionExpression(value, self.unitsManager)
             if value and expression.isValid:
                 return expression
             else:
@@ -167,7 +174,8 @@ class FingerJointFeatureInput(object):
     @classmethod
     def fromCustomFeature(cls, feature):
         """Create a FingerJointFeatureInput from a stored custom feature."""
-        inputs = cls()  # Sets defaults including reading from defaults file.
+        unitsManager = adsk.core.Application.get().activeProduct.unitsManager
+        inputs = cls(unitsManager=unitsManager)  # Sets defaults including reading from defaults file.
         inputs.isPreviewEnabled = False
 
         # Read entity dependencies.
@@ -180,7 +188,7 @@ class FingerJointFeatureInput(object):
         for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
             param = feature.parameters.itemById(name)
             if param is not None:
-                setattr(inputs, name, FusionExpression(param.expression))
+                setattr(inputs, name, FusionExpression(param.expression, inputs.unitsManager))
 
         param = feature.parameters.itemById('fixedNumFingers')
         if param is not None:
