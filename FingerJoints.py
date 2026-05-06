@@ -276,15 +276,15 @@ class CreateFingerJointCommand(commands.RunningCommandBase):
             customFeatures = activeComponent.features.customFeatures
             customFeatureInput = customFeatures.createInput(_customFeatureDef)
 
-            # Add parameters and dependencies to the input.
-            namedValues = inputs.toCustomFeatureParams(customFeatureInput, design.unitsManager)
+            # Collect and apply values in the required two phases.
+            storedValues = inputs.toCustomFeatureStoredValues(design.unitsManager)
+            storedValues.applyToCustomFeatureInput(customFeatureInput)
 
             # Create the custom feature shell.
             customFeature = customFeatures.add(customFeatureInput)
 
             # Set named values (enums, bools, entity tokens) on the feature.
-            for name, value in namedValues.items():
-                customFeature.customNamedValues.addOrSetValue(name, value)
+            storedValues.applyNamedValues(customFeature)
 
             # Create the 4 child features.
             tool0Feature = createBaseFeature(activeComponent, toolBody0, "tool0")

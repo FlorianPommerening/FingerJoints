@@ -48,6 +48,23 @@ class FusionExpression(object):
         return unitsManager.isValidExpression(self._expression, unitsManager.defaultLengthUnits)
 
 
+class CustomFeatureStoredValues(object):
+    def __init__(self, dependencies, parameters, namedValues):
+        self.dependencies = dependencies
+        self.parameters = parameters
+        self.namedValues = namedValues
+
+    def applyToCustomFeatureInput(self, customFeatureInput):
+        for name, (displayName, valueInput, units) in self.parameters.items():
+            customFeatureInput.addCustomParameter(name, displayName, valueInput, units)
+        for name, entity in self.dependencies.items():
+            customFeatureInput.addDependency(name, entity)
+
+    def applyNamedValues(self, customFeature):
+        for name, value in self.namedValues.items():
+            customFeature.customNamedValues.addOrSetValue(name, value)
+
+
 # Fusion distinguishes three types of parameters:
 #  (1) Entities (objects in the design) are saved as dependencies.
 #  (2) Values (numerical parameters, booleans?) are saved as custom parameters.
@@ -123,40 +140,39 @@ class FingerJointFeatureInput(object):
         self.gapToPart = expressionOrDefault(defaultData.get('gapToPart'), self.gapToPart)
         self.isPreviewEnabled = defaultData.get('isPreviewEnabled', self.isPreviewEnabled)
 
-    def toCustomFeatureParams(self, customFeatureInput, unitsManager):
-        """Add parameters and dependencies to customFeatureInput.
+    def toCustomFeatureStoredValues(self, unitsManager):
+        """Collect dependencies, parameters, and named values for custom features.
 
-        Returns a dict of named values to be set on the feature after customFeatures.add().
+        Some values are applied before `customFeatures.add()` (dependencies + params)
+        while named values have to be applied afterwards on the created feature.
         """
         lengthUnits = unitsManager.defaultLengthUnits
 
-        # Add length parameters.
-        for name in ['fixedFingerSize', 'fixedNotchSize', 'minFingerSize', 'minNotchSize', 'gap', 'gapToPart']:
-            expr = getattr(self, name).expression
-            customFeatureInput.addCustomParameter(
-                name, name,
-                adsk.core.ValueInput.createByString(expr), lengthUnits)
+        parameters = {
+            'fixedFingerSize': ('fixedFingerSize', adsk.core.ValueInput.createByString(self.fixedFingerSize.expression), lengthUnits),
+            'fixedNotchSize': ('fixedNotchSize', adsk.core.ValueInput.createByString(self.fixedNotchSize.expression), lengthUnits),
+            'minFingerSize': ('minFingerSize', adsk.core.ValueInput.createByString(self.minFingerSize.expression), lengthUnits),
+            'minNotchSize': ('minNotchSize', adsk.core.ValueInput.createByString(self.minNotchSize.expression), lengthUnits),
+            'gap': ('gap', adsk.core.ValueInput.createByString(self.gap.expression), lengthUnits),
+            'gapToPart': ('gapToPart', adsk.core.ValueInput.createByString(self.gapToPart.expression), lengthUnits),
+            'fixedNumFingers': (
+                'Number of Fingers',
+                adsk.core.ValueInput.createByReal(float(self.fixedNumFingers)),
+                ''),
+        }
 
-        # Add integer parameter (unitless).
-        customFeatureInput.addCustomParameter(
-            'fixedNumFingers', 'Number of Fingers',
-            adsk.core.ValueInput.createByReal(float(self.fixedNumFingers)), '')
-
-        # Add entity dependencies.
+        dependencies = {}
         if self.body0 is not None:
-            customFeatureInput.addDependency('body0', self.body0)
-            # Add a face dependency so Fusion fires compute when the body's
-            # geometry changes (e.g. upstream extrude height is edited).
+            dependencies['body0'] = self.body0
             if self.body0.faces.count > 0:
-                customFeatureInput.addDependency('body0Face', self.body0.faces.item(0))
+                dependencies['body0Face'] = self.body0.faces.item(0)
         if self.body1 is not None:
-            customFeatureInput.addDependency('body1', self.body1)
+            dependencies['body1'] = self.body1
             if self.body1.faces.count > 0:
-                customFeatureInput.addDependency('body1Face', self.body1.faces.item(0))
+                dependencies['body1Face'] = self.body1.faces.item(0)
         if self.direction is not None:
-            customFeatureInput.addDependency('direction', self.direction)
+            dependencies['direction'] = self.direction
 
-        # Build named values to set after add() (enums, bools, and entity tokens).
         namedValues = {
             'dynamicSizeType': self.dynamicSizeType,
             'placementType': self.placementType,
@@ -169,7 +185,7 @@ class FingerJointFeatureInput(object):
         if self.direction is not None:
             namedValues['directionToken'] = self.direction.entityToken
 
-        return namedValues
+        return CustomFeatureStoredValues(dependencies, parameters, namedValues)
 
     @classmethod
     def fromCustomFeature(cls, feature):
