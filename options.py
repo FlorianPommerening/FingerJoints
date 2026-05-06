@@ -194,6 +194,8 @@ class FingerJointFeatureInput(object):
         """Create a FingerJointFeatureInput from a stored custom feature."""
         unitsManager = adsk.core.Application.get().activeProduct.unitsManager
         inputs = cls(unitsManager=unitsManager)  # Sets defaults including reading from defaults file.
+        # Rehydrating from a feature should not carry over the persisted
+        # "show preview" default from previous create/edit sessions.
         inputs.isPreviewEnabled = False
 
         # Read entity dependencies.
