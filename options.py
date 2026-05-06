@@ -240,7 +240,7 @@ class FingerJointFeatureInput(object):
         def namedValue(name):
             try:
                 return feature.customNamedValues.value(name)
-            except Exception:
+            except RuntimeError:
                 return None
 
         dynamicSizeType = namedValue('dynamicSizeType')
