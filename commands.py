@@ -129,6 +129,9 @@ class AddIn(object):
     def _getCreateButtonName(self):
         return self.FEATURE_NAME
 
+    def _getCustomFeatureDefinitionID(self):
+        return self.COMMAND_ID + 'CustomFeature'
+
     def addToUI(self):
         # If there are existing instances of the button, clean them up first.
         try:

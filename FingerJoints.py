@@ -430,7 +430,7 @@ class FingerJointAddIn(commands.AddIn):
     def addToUI(self):
         super(FingerJointAddIn, self).addToUI()
         self._customFeatureDef = adsk.fusion.CustomFeatureDefinition.create(
-            self._getCreateButtonID(), self.FEATURE_NAME, self.RESOURCE_FOLDER)
+            self._getCustomFeatureDefinitionID(), self.FEATURE_NAME, self.RESOURCE_FOLDER)
         self._customFeatureDef.editCommandId = self._getEditButtonID()
         self._customFeatureDef.customFeatureCompute.add(self._computeHandler)
         CreateFingerJointCommand.CUSTOM_FEATURE_DEF = self._customFeatureDef
