@@ -56,6 +56,14 @@ Of course, the objects you join do not have to be rectangular and can overlap in
 ![General objects can be joined](resources/doc/usage5.png)
 ![Resulting objects](resources/doc/usage6.png)
 
+### Editing existing finger joints (experimental)
+
+Finger joints are stored as a custom feature in the timeline. You can modify parameters later by selecting the feature and using the context menu (usually **Edit** or **Configure** depending on Fusion version and UI behavior).
+
+> ⚠️ This depends on Fusion's custom feature API, which is still experimental and may behave differently across Fusion versions.
+
+If this workflow causes issues in your Fusion version, use the non-parametric release (`v1.4`) as fallback.
+
 
 ## Other Uses
 
@@ -85,7 +93,7 @@ If you find any issues with the add-in, please report them on [Github][issuetrac
 
 If you have ideas how to improve the add-in, you can create an issue on [Github][issuetracker]. Since I am working on this in my free time I cannot promise I will get to it, though. Pull requests for fixes and new features are very welcome.
 
-The add-in is currently not parametric, so updating the underlying geometry will not update the placement or size of the fingers. I'm not sure this is possible with the current API (there is a [related request on the Fusion 360 IdeaStation][ideastation] and an [extension to the API][customfeatures] currently in preview mode). If you have an idea of how to implement this, please get in touch. Custom features 
+The add-in uses Fusion custom features for parametric updates. This API is still experimental, so behavior can differ between Fusion versions. If you hit issues, please mention your Fusion version and consider using the `v1.4` tag as a fallback.
 
 I am not an artist, so the icons are still [Programmer art](https://en.wikipedia.org/wiki/Programmer_art). I'd be happy to replace them with something closer to the style of the built-in commands. If you want to help with that, get in touch.
 

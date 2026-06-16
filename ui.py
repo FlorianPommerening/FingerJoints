@@ -172,6 +172,22 @@ class FingerJointUI(object):
             if self._inputErrorMessage.text != '':
                 self._inputErrorMessage.text = ''
 
+    def setSelections(self, body0, body1, direction):
+        """Pre-populate selection inputs for edit mode.
+
+        This can safely be called multiple times.
+        """
+        self._inputBody0.clearSelection()
+        self._inputBody1.clearSelection()
+        self._inputDirection.clearSelection()
+
+        if body0 is not None:
+            self._inputBody0.addSelection(body0)
+        if body1 is not None:
+            self._inputBody1.addSelection(body1)
+        if direction is not None:
+            self._inputDirection.addSelection(direction)
+
     def focusNextSelectionInput(self):
         for input in self._inputs:
             if isinstance(input, adsk.core.SelectionCommandInput) and input.selectionCount == 0:

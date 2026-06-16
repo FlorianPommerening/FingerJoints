@@ -59,6 +59,10 @@ class RunningCommandBase(object):
             adsk.core.CommandEventHandler, self.onDestroy)
         cmd.destroy.add(self._destroyHandler)
 
+        self._activateHandler = makeForwardingHandler(
+            adsk.core.CommandEventHandler, self.onActivate)
+        cmd.activate.add(self._activateHandler)
+
     def onCreated(self, args):
         pass
 
@@ -77,6 +81,9 @@ class RunningCommandBase(object):
     def onExecutePreview(self, args):
         pass
 
+    def onActivate(self, args):
+        pass
+
     def onDestroy(self, args):
         running_commands.remove(self)
 
@@ -90,6 +97,7 @@ class AddIn(object):
     EDIT_TOOLTIP=''
     PANEL_NAME=None
     RUNNING_CREATE_COMMAND_CLASS = None
+    RUNNING_EDIT_COMMAND_CLASS = None
 
     def __init__(self):
         fusion = adsk.core.Application.get()
@@ -99,15 +107,30 @@ class AddIn(object):
         self._createHandler = makeForwardingHandler(
             adsk.core.CommandCreatedEventHandler, self._onCreate)
 
+        # Add handler for editing the feature (only if edit class is configured).
+        if self.RUNNING_EDIT_COMMAND_CLASS is not None:
+            self._editHandler = makeForwardingHandler(
+                adsk.core.CommandCreatedEventHandler, self._onEdit)
+
     def _onCreate(self, args):
         running_command = self.RUNNING_CREATE_COMMAND_CLASS(args)
+        running_command.onCreate(args)
+
+    def _onEdit(self, args):
+        running_command = self.RUNNING_EDIT_COMMAND_CLASS(args)
         running_command.onCreate(args)
 
     def _getCreateButtonID(self):
         return self.COMMAND_ID + 'Create'
 
+    def _getEditButtonID(self):
+        return self.COMMAND_ID + 'Edit'
+
     def _getCreateButtonName(self):
         return self.FEATURE_NAME
+
+    def _getCustomFeatureDefinitionID(self):
+        return self.COMMAND_ID + 'CustomFeature'
 
     def addToUI(self):
         # If there are existing instances of the button, clean them up first.
@@ -127,6 +150,12 @@ class AddIn(object):
         buttonControl.isPromotedByDefault = True
         buttonControl.isPromoted = True
 
+        # Create a command definition for editing the feature (no toolbar button needed).
+        if self.RUNNING_EDIT_COMMAND_CLASS is not None:
+            editCommandDefinition = self.fusionUI.commandDefinitions.addButtonDefinition(
+                self._getEditButtonID(), self.FEATURE_NAME, self.EDIT_TOOLTIP, '')
+            editCommandDefinition.commandCreated.add(self._editHandler)
+
     def removeFromUI(self):
         createCommandDefinition = self.fusionUI.commandDefinitions.itemById(self._getCreateButtonID())
         if createCommandDefinition:
@@ -136,3 +165,8 @@ class AddIn(object):
         buttonControl = panel.controls.itemById(self._getCreateButtonID())
         if buttonControl:
             buttonControl.deleteMe()
+
+        if self.RUNNING_EDIT_COMMAND_CLASS is not None:
+            editCommandDefinition = self.fusionUI.commandDefinitions.itemById(self._getEditButtonID())
+            if editCommandDefinition:
+                editCommandDefinition.deleteMe()
