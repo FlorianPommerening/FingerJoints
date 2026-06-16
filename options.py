@@ -60,6 +60,21 @@ class CustomFeatureStoredValues(object):
         for name, entity in self.dependencies.items():
             customFeatureInput.addDependency(name, entity)
 
+    def applyToCustomFeature(self, customFeature):
+        for name, (_, valueInput, _) in self.parameters.items():
+            param = customFeature.parameters.itemById(name)
+            if param is not None:
+                if valueInput.stringValue != '':
+                    param.expression = valueInput.stringValue
+                else:
+                    param.value = valueInput.realValue
+
+        customFeature.dependencies.deleteAll()
+        for name, entity in self.dependencies.items():
+            customFeature.dependencies.add(name, entity)
+
+        self.applyNamedValues(customFeature)
+
     def applyNamedValues(self, customFeature):
         for name, value in self.namedValues.items():
             customFeature.customNamedValues.addOrSetValue(name, value)

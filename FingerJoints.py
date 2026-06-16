@@ -157,51 +157,9 @@ def updateCustomFeature(inputs, customFeature, toolBody0, toolBody1):
     """
     # Roll to before the custom feature to update stored params.
     customFeature.timelineObject.rollTo(rollBefore=True)
-
-    # Update custom parameters (numeric expressions).
-    fixedFingerSizeParam = customFeature.parameters.itemById('fixedFingerSize')
-    if fixedFingerSizeParam is not None:
-        fixedFingerSizeParam.expression = inputs.fixedFingerSize.expression
-    fixedNotchSizeParam = customFeature.parameters.itemById('fixedNotchSize')
-    if fixedNotchSizeParam is not None:
-        fixedNotchSizeParam.expression = inputs.fixedNotchSize.expression
-    minFingerSizeParam = customFeature.parameters.itemById('minFingerSize')
-    if minFingerSizeParam is not None:
-        minFingerSizeParam.expression = inputs.minFingerSize.expression
-    minNotchSizeParam = customFeature.parameters.itemById('minNotchSize')
-    if minNotchSizeParam is not None:
-        minNotchSizeParam.expression = inputs.minNotchSize.expression
-    gapParam = customFeature.parameters.itemById('gap')
-    if gapParam is not None:
-        gapParam.expression = inputs.gap.expression
-    gapToPartParam = customFeature.parameters.itemById('gapToPart')
-    if gapToPartParam is not None:
-        gapToPartParam.expression = inputs.gapToPart.expression
-
-    numFingersParam = customFeature.parameters.itemById('fixedNumFingers')
-    if numFingersParam is not None:
-        numFingersParam.expression = str(inputs.fixedNumFingers)
-
-    # Update named values (enums and bools).
-    customFeature.customNamedValues.addOrSetValue('dynamicSizeType', inputs.dynamicSizeType)
-    customFeature.customNamedValues.addOrSetValue('placementType', inputs.placementType)
-    customFeature.customNamedValues.addOrSetValue('isNumberOfFingersFixed', str(inputs.isNumberOfFingersFixed))
-
-    # Replace all dependencies.
-    customFeature.dependencies.deleteAll()
-    if inputs.body0 is not None:
-        customFeature.dependencies.add('body0', inputs.body0)
-        customFeature.customNamedValues.addOrSetValue('body0Token', inputs.body0.entityToken)
-        for i in range(inputs.body0.faces.count):
-            customFeature.dependencies.add('body0Face{}'.format(i), inputs.body0.faces.item(i))
-    if inputs.body1 is not None:
-        customFeature.dependencies.add('body1', inputs.body1)
-        customFeature.customNamedValues.addOrSetValue('body1Token', inputs.body1.entityToken)
-        for i in range(inputs.body1.faces.count):
-            customFeature.dependencies.add('body1Face{}'.format(i), inputs.body1.faces.item(i))
-    if inputs.direction is not None:
-        customFeature.dependencies.add('direction', inputs.direction)
-        customFeature.customNamedValues.addOrSetValue('directionToken', inputs.direction.entityToken)
+    storedValues = inputs.toCustomFeatureStoredValues(
+        adsk.core.Application.get().activeProduct.unitsManager)
+    storedValues.applyToCustomFeature(customFeature)
 
     # Roll before to capture the current child features and unwrap.
     customFeature.timelineObject.rollTo(rollBefore=True)
