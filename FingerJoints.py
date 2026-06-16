@@ -11,7 +11,6 @@
 
 import adsk.core
 import adsk.fusion
-import traceback
 
 from . import commands
 from . import options
@@ -387,6 +386,8 @@ class FingerJointAddIn(commands.AddIn):
 
     def addToUI(self):
         super(FingerJointAddIn, self).addToUI()
+        # TODO try to move functionality of creating _customFeatureDef as well as
+        # onCompute and advanceHandler into base add-in class.
         self._customFeatureDef = adsk.fusion.CustomFeatureDefinition.create(
             self._getCustomFeatureDefinitionID(), self.FEATURE_NAME, self.RESOURCE_FOLDER)
         self._customFeatureDef.editCommandId = self._getEditButtonID()
