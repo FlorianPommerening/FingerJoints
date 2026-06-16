@@ -157,9 +157,7 @@ class FingerJointFeatureInput(object):
             'gapToPart': ('gapToPart', adsk.core.ValueInput.createByString(self.gapToPart.expression), lengthUnits),
             'fixedNumFingers': (
                 'Number of Fingers',
-                # Custom feature parameters are numeric values; we keep this as
-                # a unitless integer expression to avoid float round-trips.
-                adsk.core.ValueInput.createByString(str(int(self.fixedNumFingers))),
+                adsk.core.ValueInput.createByReal(float(self.fixedNumFingers)),
                 ''),
         }
 
@@ -231,10 +229,7 @@ class FingerJointFeatureInput(object):
 
         param = feature.parameters.itemById('fixedNumFingers')
         if param is not None:
-            try:
-                inputs.fixedNumFingers = int(float(param.expression))
-            except ValueError:
-                inputs.fixedNumFingers = int(round(param.value))
+            inputs.fixedNumFingers = int(round(param.value))
 
         # Read named values (enums and bools).
         def namedValue(name):
